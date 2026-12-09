@@ -208,7 +208,7 @@ rtk_latest_version() {
     command -v cargo >/dev/null 2>&1 || { echo ""; return; }
     local repo_path
     repo_path=$(cargo install --list 2>/dev/null \
-        | awk '/^rtk v.* \(.*\):$/ { match($0, /\(([^)]+)\)/, m); print m[1]; exit }')
+        | awk -F'[()]' '/^rtk v.* \(.*\):$/ { print $2; exit }')
     if [[ -n "$repo_path" && -d "$repo_path/.git" ]]; then
         git -C "$repo_path" fetch --quiet 2>/dev/null || true
         local branch ref

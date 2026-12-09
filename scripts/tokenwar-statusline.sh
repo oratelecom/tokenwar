@@ -94,8 +94,7 @@ cache_or_run() {
     shift 3
     if [[ -f "$cache_file" ]]; then
         local age mtime
-        # Portable stat: GNU is `-c %Y`, BSD/macOS is `-f %m`.
-        mtime=$(stat -c %Y "$cache_file" 2>/dev/null || stat -f %m "$cache_file" 2>/dev/null || echo 0)
+        mtime=$(file_mtime "$cache_file")
         age=$(( $(date +%s) - mtime ))
         if (( age < ttl )); then
             cat "$cache_file"
@@ -123,6 +122,11 @@ cache_or_run() {
     fi
 }
 
+# Modification time in epoch seconds: GNU stat, then BSD stat (macOS), else 0.
+file_mtime() {
+    stat -c %Y "$1" 2>/dev/null || stat -f %m "$1" 2>/dev/null || echo 0
+}
+
 # Kick a background refresh of the upgrade-check cache when it's stale, guarded
 # by a short-lived lock so concurrent renders don't spawn a storm. Detached —
 # the render never waits on it.
@@ -130,11 +134,11 @@ maybe_refresh_updates() {
     local now cache_age lock_age
     now=$(date +%s)
     if [[ -f "$UPDATE_CACHE" ]]; then
-        cache_age=$(( now - $(stat -c %Y "$UPDATE_CACHE" 2>/dev/null || echo 0) ))
+        cache_age=$(( now - $(file_mtime "$UPDATE_CACHE") ))
         (( cache_age < UPDATE_CACHE_TTL_SECS )) && return 0
     fi
     if [[ -f "$UPDATE_REFRESH_LOCK" ]]; then
-        lock_age=$(( now - $(stat -c %Y "$UPDATE_REFRESH_LOCK" 2>/dev/null || echo 0) ))
+        lock_age=$(( now - $(file_mtime "$UPDATE_REFRESH_LOCK") ))
         (( lock_age < UPDATE_REFRESH_LOCK_TTL_SECS )) && return 0
     fi
     [[ -f "$UPDATE_CHECK_SCRIPT" ]] || return 0
