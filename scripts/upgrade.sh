@@ -2,8 +2,10 @@
 # tokenwar upgrade — bump the token-saving tools to their latest versions.
 #
 # Plugins (context-mode, claude-mem, caveman) → `claude plugin update <slug> --scope <scope>`.
+# RTK owned by Homebrew                       → `brew upgrade rtk`.
 # RTK (path-installed dev build)              → `cargo install --path <repo> --force`.
-# pxpipe                                      → `npm install -g pxpipe-proxy@<pinned>`.
+# pxpipe                                      → `npm install -g pxpipe-proxy@<pinned>`,
+#                                               skipped when mise owns it.
 # graphify                                    → its own installer (uv tool / pipx / pip),
 #                                               then `graphify install` to refresh the skill.
 #
@@ -19,6 +21,11 @@
 # Exit: 0 on success (or nothing to do), 1 if any upgrade command failed.
 
 set -uo pipefail
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+readonly SCRIPT_DIR
+# shellcheck source=lib/install-source.sh
+source "${SCRIPT_DIR}/lib/install-source.sh"
 
 readonly SLUG_CTX="context-mode@context-mode"
 readonly SLUG_MEM="claude-mem@thedotmack"
@@ -156,6 +163,11 @@ upgrade_plugin() {
 # list; if not path-installed, skip with a note rather than touching the wrong
 # crate.
 upgrade_rtk() {
+    if rtk_owned_by_brew; then
+        say "Updating RTK via Homebrew"
+        brew upgrade rtk
+        return
+    fi
     if ! command -v "$CARGO_BIN" >/dev/null 2>&1; then
         warn "cargo not found — cannot update RTK"; return 1
     fi
@@ -171,6 +183,10 @@ upgrade_rtk() {
 }
 
 upgrade_pxpipe() {
+    if pxpipe_owned_by_mise; then
+        warn "pxpipe is managed by mise — skipping; update it with mise (e.g. \`mise upgrade npm:pxpipe-proxy\`)"
+        return 0
+    fi
     if ! command -v "$NPM_BIN" >/dev/null 2>&1; then
         warn "npm not found — cannot update pxpipe"; return 1
     fi

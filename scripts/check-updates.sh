@@ -3,7 +3,9 @@
 #
 # Strategy: refresh marketplace manifests (throttled, 24h cache), then compare
 # installed version vs marketplace `version` field for each plugin. For RTK,
-# compare local `rtk --version` against `cargo search rtk` registry result.
+# compare local `rtk --version` against the cargo clone it was built from, or
+# Homebrew's stable version when the rtk on PATH is Homebrew's. pxpipe is
+# compared with the pinned npm version, unless mise owns it (see below).
 #
 # Output: one line per tool with status `up-to-date | update-available | ahead | unknown`.
 # Exit codes: 0 = all up-to-date, 2 = at least one update available, 1 = error.
@@ -46,6 +48,8 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 readonly SCRIPT_DIR
 # shellcheck source=lib/providers.sh
 source "${SCRIPT_DIR}/lib/providers.sh"
+# shellcheck source=lib/install-source.sh
+source "${SCRIPT_DIR}/lib/install-source.sh"
 
 readonly STATUS_UPTODATE="up-to-date"
 readonly STATUS_UPDATE="update-available"
@@ -201,10 +205,16 @@ graphify_latest_version() {
 #      `version` field in that clone's Cargo.toml on the tracked upstream
 #      branch. We `git fetch` first, then read `origin/<branch>:Cargo.toml`
 #      so a stale local checkout doesn't shadow upstream.
-#   2. Registry-installed. Fall back to `cargo search`, but the public
-#      registry name `rtk` belongs to a different crate (Rust Type Kit);
-#      results are unreliable. Return empty in that case.
+#   2. Homebrew, when the rtk on PATH is Homebrew's: latest = Homebrew's stable
+#      version, which is what `brew upgrade rtk` (upgrade.sh) can deliver.
+#   3. Anything else (registry crate, install script): empty → `unknown`. The
+#      public registry name `rtk` belongs to a different crate (Rust Type Kit),
+#      and upgrade.sh cannot update those, so no `update-available` is reported.
 rtk_latest_version() {
+    if rtk_owned_by_brew; then
+        rtk_brew_stable_version
+        return
+    fi
     command -v cargo >/dev/null 2>&1 || { echo ""; return; }
     local repo_path
     repo_path=$(cargo install --list 2>/dev/null \
@@ -287,12 +297,20 @@ if $force_refresh || ! cache_is_fresh; then
     cave_latest=$(marketplace_version "$MARKETPLACE_CAVE" "caveman")
     rtk_latest=$(rtk_latest_version)
     pxpipe_latest="$PXPIPE_NPM_VERSION"
+    # mise owns this pxpipe and updates it; tokenwar reports the version it finds
+    # rather than comparing it with its own pin (which reported any newer mise
+    # copy as `ahead`) or installing a second copy — as for Copilot above.
+    if pxpipe_owned_by_mise; then
+        pxpipe_latest="$pxpipe_installed"
+    fi
     graphify_latest=$(graphify_latest_version)
 
     ctx_state=$(classify "$ctx_installed" "$ctx_latest")
     mem_state=$(classify "$mem_installed" "$mem_latest")
     cave_state=$(classify "$cave_installed" "$cave_latest")
     rtk_state=$(classify "$rtk_installed" "$rtk_latest")
+    rtk_slug="cargo:rtk"
+    rtk_owned_by_brew && rtk_slug="brew:rtk"
     pxpipe_state=$(classify "$pxpipe_installed" "$pxpipe_latest")
     graphify_state=$(classify "$graphify_installed" "$graphify_latest")
     codex_state=$(classify "$codex_installed" "$codex_latest")
@@ -308,7 +326,7 @@ if $force_refresh || ! cache_is_fresh; then
     CTX_I="$ctx_installed" CTX_L="$ctx_latest" CTX_S="$ctx_state" \
     MEM_I="$mem_installed" MEM_L="$mem_latest" MEM_S="$mem_state" \
     CAVE_I="$cave_installed" CAVE_L="$cave_latest" CAVE_S="$cave_state" \
-    RTK_I="$rtk_installed" RTK_L="$rtk_latest" RTK_S="$rtk_state" \
+    RTK_I="$rtk_installed" RTK_L="$rtk_latest" RTK_S="$rtk_state" RTK_SLUG="$rtk_slug" \
     PXPIPE_I="$pxpipe_installed" PXPIPE_L="$pxpipe_latest" PXPIPE_S="$pxpipe_state" \
     GRAPHIFY_I="$graphify_installed" GRAPHIFY_L="$graphify_latest" GRAPHIFY_S="$graphify_state" \
     CODEX_I="$codex_installed" CODEX_L="$codex_latest" CODEX_S="$codex_state" \
@@ -326,7 +344,7 @@ if $force_refresh || ! cache_is_fresh; then
                 'context-mode': { installed: e.CTX_I, latest: e.CTX_L, state: e.CTX_S, slug: '$SLUG_CTX' },
                 'claude-mem':   { installed: e.MEM_I, latest: e.MEM_L, state: e.MEM_S, slug: '$SLUG_MEM' },
                 'caveman':      { installed: e.CAVE_I, latest: e.CAVE_L, state: e.CAVE_S, slug: '$SLUG_CAVE' },
-                'rtk':          { installed: e.RTK_I, latest: e.RTK_L, state: e.RTK_S, slug: 'cargo:rtk' },
+                'rtk':          { installed: e.RTK_I, latest: e.RTK_L, state: e.RTK_S, slug: e.RTK_SLUG },
                 'pxpipe':       { installed: e.PXPIPE_I, latest: e.PXPIPE_L, state: e.PXPIPE_S, slug: 'npm:pxpipe-proxy' },
                 'graphify':     { installed: e.GRAPHIFY_I, latest: e.GRAPHIFY_L, state: e.GRAPHIFY_S, slug: 'pypi:$GRAPHIFY_PYPI_PACKAGE' }
             },
