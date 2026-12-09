@@ -17,7 +17,6 @@ set -uo pipefail
 readonly LOOKUP_TIMEOUT_SECS=1
 readonly CACHE_TTL_SECS=30
 readonly CACHE_DIR="${TMPDIR:-/tmp}"
-readonly PLUGIN_CACHE="${CACHE_DIR}/tokenwar-plugins-${USER}.json"
 readonly RTK_GAIN_CACHE="${CACHE_DIR}/tokenwar-rtk-gain-${USER}.txt"
 readonly RTK_BIN="rtk"
 readonly PXPIPE_BIN="pxpipe"
@@ -28,17 +27,25 @@ readonly SLUG_MEM="claude-mem@thedotmack"
 readonly SLUG_CAVE="caveman@caveman"
 
 readonly VERSION_HASH_TRIM_LEN=7
-readonly SETTINGS_JSON="${HOME}/.claude/settings.json"
-readonly SETTINGS_LOCAL_JSON="${HOME}/.claude/settings.local.json"
+# The active Claude profile: Claude Code runs the statusline with the session's
+# environment, so a relocated profile (CLAUDE_CONFIG_DIR) must be read here too,
+# as status.sh and copilot.sh do. `claude plugin list` already follows it.
+readonly CLAUDE_DIR="${CLAUDE_CONFIG_DIR:-${HOME}/.claude}"
+# One `plugin list` cache per profile: a list cached for another profile would
+# show its enabled plugins here for up to CACHE_TTL_SECS.
+PLUGIN_CACHE="${CACHE_DIR}/tokenwar-plugins-${USER}-$(printf '%s' "$CLAUDE_DIR" | cksum | cut -d' ' -f1).json"
+readonly PLUGIN_CACHE
+readonly SETTINGS_JSON="${CLAUDE_DIR}/settings.json"
+readonly SETTINGS_LOCAL_JSON="${CLAUDE_DIR}/settings.local.json"
 
 # ponytail (lazy-dev ruleset): now a real Claude Code plugin with a runtime mode
-# toggle. Its SessionStart hook writes ~/.claude/.ponytail-active with the live
+# toggle. Its SessionStart hook writes <profile>/.ponytail-active with the live
 # intensity (off mode clears the file). Badge is green with the active mode iff
 # the plugin is enabled AND the flag reports a live mode (full renders as a plain
 # "on"); red [ponytail off] when disabled or toggled off. Still presence-only —
 # no token telemetry, exactly like caveman.
 readonly SLUG_PONY="ponytail@ponytail"
-readonly PONYTAIL_FLAG="${HOME}/.claude/.ponytail-active"
+readonly PONYTAIL_FLAG="${CLAUDE_DIR}/.ponytail-active"
 readonly PONYTAIL_LABEL="ponytail"
 readonly PONYTAIL_FULL_MODE="full"
 readonly PONYTAIL_ON_VALUE="on"
