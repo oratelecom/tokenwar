@@ -17,6 +17,8 @@ setup() {
     export TOKENWAR_DIR="$HOME/.claude/skills/tokenwar"
     mkdir -p "$TOKENWAR_DIR/.git" "$TOKENWAR_DIR/scripts"
     printf '#!/usr/bin/env bash\n' > "$TOKENWAR_DIR/scripts/dummy.sh"
+    # install.sh sources the shared stack-install lib from the (freshly pulled) checkout.
+    cp -R "$BATS_TEST_DIRNAME/../scripts/lib" "$TOKENWAR_DIR/scripts/lib"
 
     printf '#!/usr/bin/env bash\nexit 0\n' > "$MOCK_BIN/git"
     chmod +x "$MOCK_BIN/git"

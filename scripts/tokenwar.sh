@@ -11,6 +11,7 @@
 #   tokenwar check      # complementarity / conflict detector
 #   tokenwar test       # end-to-end ping: is each tool actually working?
 #   tokenwar copilot    # report/wire the stack into GitHub Copilot CLI
+#   tokenwar activate   # install missing + enable disabled tools (asks confirmation)
 #   tokenwar upgrade    # bump managed tools (asks confirmation)
 #   tokenwar updates    # show available updates (throttled cache)
 #   tokenwar doctor     # full pipeline: status → test → check → gain
@@ -40,6 +41,7 @@ Commands:
   copilot    report which tools reach GitHub Copilot CLI ('copilot wire' to fix)
   check      complementarity / conflict detector
   test       end-to-end ping: is each tool actually working?
+  activate   install the missing + enable the disabled plugins and RTK hook (asks confirmation)
   upgrade    bump managed tools to latest (asks confirmation)
   updates    show available updates (throttled 24h cache)
   doctor     full pipeline: status -> test -> check -> gain
@@ -54,6 +56,7 @@ shift || true
 
 case "$cmd" in
     status)  exec bash "${SCRIPT_DIR}/status.sh" "$@" ;;
+    activate) exec bash "${SCRIPT_DIR}/activate.sh" "$@" ;;
     gain)    exec bash "${SCRIPT_DIR}/gain.sh" "$@" ;;
     scan)    exec bash "${SCRIPT_DIR}/scan.sh" "$@" ;;
     prune)   exec bash "${SCRIPT_DIR}/prune.sh" "$@" ;;
