@@ -38,21 +38,6 @@ SETTINGS_JSON="$HOME/.claude/settings.json"
 STATUSLINE_CMD='bash ~/.claude/skills/tokenwar/scripts/tokenwar-statusline.sh'
 
 readonly CLAUDE_BIN="claude"
-# The 4 Claude Code plugins of the stack, paired with the upstream marketplace
-# repo each is published from. RTK is intentionally absent — it is a Rust binary
-# + settings hook, not a plugin.
-readonly PLUGIN_MARKETPLACES=(
-    "mksglu/context-mode"
-    "thedotmack/claude-mem"
-    "JuliusBrussee/caveman"
-    "DietrichGebert/ponytail"
-)
-readonly PLUGIN_SLUGS=(
-    "context-mode@context-mode"
-    "claude-mem@thedotmack"
-    "caveman@caveman"
-    "ponytail@ponytail"
-)
 
 # RTK binary install (--with-rtk) via rtk's OWN official installer, which
 # downloads a prebuilt binary (no toolchain) for every major platform. Pinned to
@@ -237,81 +222,10 @@ wire_shell_rc() {
     say "Wired tokenwar/codex/gemini/kimi/opencode/copilot shell functions in $rc_file"
 }
 
-# Print the ids of every currently-enabled plugin, one per line (from
-# `claude plugin list --json`). Empty on any failure.
-list_enabled_ids() {
-    "$CLAUDE_BIN" plugin list --json 2>/dev/null | node --input-type=module -e '
-        let s = "";
-        process.stdin.on("data", d => s += d).on("end", () => {
-            let arr = [];
-            try { arr = JSON.parse(s || "[]"); } catch {}
-            for (const p of arr) if (p && p.enabled) console.log(p.id);
-        });
-    ' 2>/dev/null || true
-}
-
-# --with-plugins: register marketplaces, then install + enable the 4 plugins.
-# Anti-clobber (gotcha 2026-05-18): the first `claude plugin enable` materialises
-# enabledPlugins in settings.json and can flip implicitly-enabled plugins to
-# disabled — so we snapshot the enabled set first and re-enable any that drop.
-install_plugins() {
-    if ! command -v "$CLAUDE_BIN" >/dev/null 2>&1; then
-        warn "claude CLI not found — skipping --with-plugins. Install Claude Code, then re-run with --with-plugins (or use /tokenwar activate)."
-        return 0
-    fi
-    say "Installing the stack's 4 Claude Code plugins (--with-plugins)"
-
-    local mp
-    for mp in "${PLUGIN_MARKETPLACES[@]}"; do
-        "$CLAUDE_BIN" plugin marketplace add "$mp" >/dev/null 2>&1 \
-            || warn "marketplace add $mp failed (may already be registered)"
-    done
-
-    local before_enabled
-    before_enabled="$(list_enabled_ids)"
-
-    local slug
-    for slug in "${PLUGIN_SLUGS[@]}"; do
-        "$CLAUDE_BIN" plugin install "$slug" >/dev/null 2>&1 || warn "install $slug failed"
-        "$CLAUDE_BIN" plugin enable  "$slug" >/dev/null 2>&1 || true
-    done
-
-    local now_enabled id
-    now_enabled="$(list_enabled_ids)"
-    while IFS= read -r id; do
-        [[ -z "$id" ]] && continue
-        if ! grep -qxF "$id" <<<"$now_enabled"; then
-            warn "re-enabling $id (clobbered by plugin enable)"
-            "$CLAUDE_BIN" plugin enable "$id" >/dev/null 2>&1 || true
-        fi
-    done <<<"$before_enabled"
-
-    say "Plugins installed + enabled. Restart Claude Code to load them."
-}
-
-# Wire RTK's hook. `rtk init -g --auto-patch --hook-only` is non-interactive
-# (the bare `rtk init -g` is interactive and blocks waiting for input, which
-# the previous `>/dev/null 2>&1` made invisible — the install silently exited
-# without writing the hook). --hook-only skips the RTK.md file; --auto-patch
-# patches ~/.claude/settings.json without prompting. No-op when the binary
-# isn't installed.
-#
-# RTK's Claude Code hook only rewrites bash INSIDE Claude Code — opencode uses a
-# separate plugin runtime and never sees it. So when opencode is present we also
-# install RTK's native opencode plugin, otherwise RTK saves zero tokens there.
-wire_rtk_hook() {
-    if command -v "$RTK_BIN" >/dev/null 2>&1; then
-        say "Wiring RTK hook (rtk init -g --auto-patch --hook-only)"
-        "$RTK_BIN" init -g --auto-patch --hook-only >/dev/null 2>&1 || warn "rtk init -g --auto-patch --hook-only failed — run it manually"
-        if command -v "$OPENCODE_BIN" >/dev/null 2>&1; then
-            say "Installing RTK opencode plugin (rtk init -g --opencode)"
-            "$RTK_BIN" init -g --opencode >/dev/null 2>&1 \
-                || warn "rtk init -g --opencode failed — run it manually (restart opencode after)"
-        fi
-    else
-        warn "rtk binary not found — install it with --with-rtk (or run \`rtk init -g\` after installing the RTK CLI)."
-    fi
-}
+# Plugin install/enable + RTK hook wiring: shared with activate.sh, so they live
+# in the checkout we just cloned/pulled (not in this file, which also runs piped).
+# shellcheck source=scripts/lib/stack-install.sh
+source "$INSTALL_DIR/scripts/lib/stack-install.sh"
 
 # --with-rtk: install the RTK binary via rtk's official installer, then wire its
 # hook. RTK ships prebuilt binaries for every major platform, so there is no
@@ -480,12 +394,15 @@ if ! $wired_any; then
 fi
 
 # 5. plugins + rtk + pxpipe + graphify + OpenWiki (opt-in)
-if $WITH_PLUGINS; then install_plugins; fi
+if $WITH_PLUGINS; then
+    say "Installing the stack's 4 Claude Code plugins (--with-plugins)"
+    stack_install_plugins
+fi
 if $WITH_RTK; then install_rtk; fi
 if $WITH_PXPIPE; then install_pxpipe; fi
 if $WITH_GRAPHIFY; then install_graphify; fi
 if $WITH_OPENWIKI; then install_openwiki; fi
-if $WITH_PLUGINS || $WITH_RTK; then wire_rtk_hook; fi
+if $WITH_PLUGINS || $WITH_RTK; then stack_wire_rtk_hook; fi
 # Copilot wiring runs LAST: it reflects whatever the steps above installed, so a
 # tool added in this same run is picked up rather than reported as missing.
 if $WITH_COPILOT; then wire_copilot_stack; fi

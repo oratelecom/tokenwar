@@ -115,6 +115,8 @@ If exit code is `1`, end with a single line: `→ Run \`/tokenwar activate\` to 
 
 ## Subcommand: activate
 
+From a shell, `tokenwar activate [--yes]` runs the same detect-then-fix for the 4 plugins and RTK's hook (what `install.sh` leaves to it without `--with-plugins`). It touches only what is broken, asks once, re-checks, and exits 1 if something is still not active. The steps below cover all 7 tools, including pxpipe and graphify.
+
 Two phases — detect, then fix with confirmation.
 
 **Phase 1 — detect.** Run `bash ~/.claude/skills/tokenwar/scripts/status.sh`. Parse which of the 7 are in state `not-installed` or `installed-disabled`.
