@@ -14,6 +14,9 @@ setup() {
     # Isolated fake HOME so settings.json is per-test
     export HOME="$(mktemp -d)"
     mkdir -p "$HOME/.claude"
+    # The statusline follows CLAUDE_CONFIG_DIR: one inherited from the shell
+    # running the tests would point it at a real profile instead of $HOME/.claude.
+    unset CLAUDE_CONFIG_DIR
 
     # Isolate the script's cache dir (${TMPDIR:-/tmp}) per test — otherwise the
     # 30s plugin/rtk caches leak across tests (and across real renders), so a
