@@ -96,6 +96,10 @@ EOF
 }
 
 @test "pxpipe update uses pinned npm package" {
+    # An npm-installed pxpipe first on PATH, so a host copy owned by mise never
+    # routes this test to the "managed by mise" skip.
+    printf '#!/usr/bin/env bash\necho "pxpipe 0.9.0"\n' > "$MOCK_BIN/pxpipe"
+    chmod +x "$MOCK_BIN/pxpipe"
     cat > "$MOCK_BIN/npm" <<EOF
 #!/usr/bin/env bash
 echo "\$*" >> "$NPM_LOG"
