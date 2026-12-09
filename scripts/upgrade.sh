@@ -161,7 +161,7 @@ upgrade_rtk() {
     fi
     local repo_path
     repo_path=$("$CARGO_BIN" install --list 2>/dev/null \
-        | awk '/^rtk v.* \(.*\):$/ { match($0, /\(([^)]+)\)/, m); print m[1]; exit }')
+        | awk -F'[()]' '/^rtk v.* \(.*\):$/ { print $2; exit }')
     if [[ -z "$repo_path" || ! -d "$repo_path/.git" ]]; then
         warn "RTK is not path-installed — skipping (registry crate is a different project)"
         return 0
